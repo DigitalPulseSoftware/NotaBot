@@ -3,6 +3,7 @@
 -- For conditions of distribution and use, see copyright notice in LICENSE
 local discordia = require('discordia')
 local enums = discordia.enums
+local env = require('env')
 local wrap = coroutine.wrap
 
 discordia.extensions() -- load all helpful Lua library extensions
@@ -47,17 +48,56 @@ dofile("utils.lua")
 
 -- Config
 
-Config = {}
-local func, err = loadfile("config.lua", "bt", Config)
-if (not func) then
-	print("Failed to load config file:\n" .. code(tostring(err)))
-	return
-end
+local EnvToken = env.get("NOTABOT_DISCORD_BOT_TOKEN")
+local EnvOwnerUserId = env.get("NOTABOT_DISCORD_OWNER_SNOWFLAKE_ID")
 
-local ret, err = pcall(func)
-if (not ret) then
-	print("Failed to execute config file:\n" .. code(tostring(err)))
-	return
+Config = {}
+if(EnvToken ~= nil and EnvOwnerUserId ~= nil) then
+	Config.Token = EnvToken -- Bot token
+	Config.OwnerUserId = EnvOwnerUserId
+
+	-- Module which will be loaded at bot start
+	Config.AutoloadModules = {
+		"module_ban.lua",
+		"module_channels.lua",
+		"module_clean_urls.lua",
+		"module_game.lua",
+		"module_kick.lua",
+		"module_logs.lua",
+		"module_mention.lua",
+		"module_message.lua",
+		"module_modmail.lua",
+		"module_modo.lua",
+		"module_mute.lua",
+		"module_nickname.lua",
+		"module_pin.lua",
+		"module_pm.lua",
+		"module_poll.lua",
+		"module_prune.lua",
+		"module_purge.lua",
+		"module_quote.lua",
+		"module_raid.lua",
+		"module_roleinfo.lua",
+		"module_sentry.lua",
+		"module_serverconfig.lua",
+		"module_stats.lua",
+		"module_twitch.lua",
+		"module_userinfo.lua",
+		"module_warn.lua",
+		"module_welcome.lua"
+	}
+else
+	local func, err = loadfile("config.lua", "bt", Config)
+	if (not func) then
+		print("Failed to load config file:\n" .. code(tostring(err)))
+		return
+	end
+
+	local ret, err = pcall(func)
+	if (not ret) then
+		print("Failed to execute config file:\n" .. code(tostring(err)))
+		return
+	end
 end
 
 -- Bot code
