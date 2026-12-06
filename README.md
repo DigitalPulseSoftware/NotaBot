@@ -36,3 +36,9 @@ The bot requires all gateway intents except for `guildIntegrations` (see `bot.lu
 ```bash
 luvit bot.lua
 ```
+
+## Running on Docker
+
+```bash
+docker run -tid -e NOTABOT_DISCORD_BOT_TOKEN='YOURBOTTOKEN' -e NOTABOT_DISCORD_OWNER_SNOWFLAKE_ID='YOURDISCORDUSERID' --volume notabotdata:/usr/src/app/data/ --volume notabotstats:/usr/src/app/stats ghcr.io/digitalpulsesoftware/notabot:master
+```
