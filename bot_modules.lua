@@ -1520,30 +1520,53 @@ local configRawCommand = {
 Bot:RegisterCommand(configRawCommand)
 
 --------------------------
--- modulefile command
+-- load command
 --------------------------
-Bot:RegisterCommand({
+function Bot:LoadCommand(moduleFile)
+	local moduleTable, err, codeErr = Bot:LoadModuleFile(moduleFile)
+	if (moduleTable) then
+		return "Module **" .. moduleTable.Name .. "** loaded"
+	else
+		local errorMessage = err
+		if (codeErr) then
+			errorMessage = errorMessage .. "\n" .. code(codeErr)
+		end
+
+		return "Failed to load module: " .. errorMessage
+	end
+end
+
+local loadCommand = {
 	Name = "load",
 	Args = {
-		{Name = "modulefile", Type = Bot.ConfigType.String}
+		{
+			Name = "modulefile",
+			Type = Bot.ConfigType.String
+		},
 	},
-	PrivilegeCheck = function (member) return member.id == Config.OwnerUserId end,
+	PrivilegeCheck = function (member) return member:hasPermission(enums.permission.administrator) end,
 
 	Help = "(Re)loads a module",
-	Func = function (message, moduleFile)
-		local moduleTable, err, codeErr = Bot:LoadModuleFile(moduleFile)
-		if (moduleTable) then
-			message:reply("Module **" .. moduleTable.Name .. "** loaded")
-		else
-			local errorMessage = err
-			if (codeErr) then
-				errorMessage = errorMessage .. "\n" .. code(codeErr)
-			end
-
-			message:reply("Failed to load module: " .. errorMessage)
+	Func = function (message, modulefile)
+		message:reply(Bot:LoadCommand(modulefile))
+	end,
+	Slash = {
+		DefaultMemberPermissions = enums.permission.administrator,
+		Func = function (interaction, modulefile)
+			interaction:respond({
+				type = enums.interactionResponseType.channelMessageWithSource,
+				data = {
+					content = "Loading...",
+				}
+			})
+			local content = Bot:LoadCommand(modulefile)
+			-- It can time out, so we send two different messages
+			interaction.channel:send(content)
 		end
-	end
-})
+	}
+}
+
+Bot:RegisterCommand(loadCommand)
 
 --------------------------
 -- disable command
@@ -1796,6 +1819,7 @@ Bot:RegisterCommand(reloadConfigCommand)
 function Bot:RegisterAllGlobalSlashCommands()
 	Bot:RegisterGlobalSlashCommand(modulesListCommand)
 	Bot:RegisterGlobalSlashCommand(configRawCommand)
+	Bot:RegisterGlobalSlashCommand(loadCommand)
 	Bot:RegisterGlobalSlashCommand(enableCommand)
 	Bot:RegisterGlobalSlashCommand(disableCommand)
 	Bot:RegisterGlobalSlashCommand(reloadCommand)
