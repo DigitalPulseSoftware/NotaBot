@@ -1058,7 +1058,7 @@ function Module:OnLoaded()
 					end
 					for alias, _ in pairs(config.Aliases) do
 						table.insert(names, alias)
-				end
+					end
 
 					table.sort(names)
 
@@ -1068,7 +1068,7 @@ function Module:OnLoaded()
 						if (#current == 0 or name:lower():find(current, 1, true)) then
 							table.insert(choices, { name = name, value = name })
 						end
-			end
+					end
 
 					return choices
 				end
