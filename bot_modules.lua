@@ -861,6 +861,20 @@ function Bot:UnloadModule(moduleName)
 	return false
 end
 
+function Bot:ModulesNamesAutoComplete(guild, _member, current)
+	current = current:lower()
+	local choices = {}
+	for moduleName, _ in pairs(Bot.Modules) do
+		if (#current == 0 or moduleName:lower():find(current, 1, true)) then
+			table.insert(choices, { name = moduleName, value = moduleName })
+		end
+	end
+
+	table.sort(choices, function (a, b) return a.name < b.name end)
+
+	return choices
+end
+
 function Bot:ModulesList(guild) 
 	local moduleList = {}
 	for moduleName, moduleTable in pairs(Bot.Modules) do
@@ -1410,17 +1424,7 @@ local configRawCommand = {
 			Name = "module",
 			Type = Bot.ConfigType.String,
 			Autocomplete = function (guild, _member, current)
-				current = current:lower()
-				local choices = {}
-				for moduleName, _ in pairs(Bot.Modules) do
-					if (#current == 0 or moduleName:lower():find(current, 1, true)) then
-						table.insert(choices, { name = moduleName, value = moduleName })
-					end
-				end
-
-				table.sort(choices, function (a, b) return a.name < b.name end)
-
-				return choices
+				return Bot:ModulesNamesAutoComplete(guild, _member, current)
 			end
 		},
 		{
@@ -1617,29 +1621,58 @@ Bot:RegisterCommand({
 	end
 })
 
-Bot:RegisterCommand({
+function Bot:ReloadConfig(guild, moduleName)
+	local moduleTable = Bot.Modules[moduleName]
+	if (not moduleTable) then
+		return "Module **" .. moduleName .. "** doesn't exist"
+	end
+
+	local success, err = moduleTable:LoadGuildConfig(guild)
+	if (success) then
+		return "Module **" .. moduleName .. "** configuration reloaded"
+	else
+		return "Failed to reload **" .. moduleName .. "** configuration: " .. err
+	end
+end
+
+local reloadConfigCommand = {
 	Name = "reloadconfig",
 	Args = {
-		{Name = "modulename", Type = Bot.ConfigType.String}
+		{
+			Name = "modulename",
+			Type = Bot.ConfigType.String,
+			Autocomplete = function (guild, _member, current)
+				return Bot:ModulesNamesAutoComplete(guild, _member, current)
+			end
+		},
 	},
 	PrivilegeCheck = function (member) return member.id == Config.OwnerUserId end,
 
 	Help = "(Re)loads a module's config from file on a guild",
 	Func = function (message, moduleName)
-		local moduleTable = Bot.Modules[moduleName]
-		if (not moduleTable) then
-			message:reply("Module **" .. moduleName .. "** doesn't exist")
-			return
+		message:reply(Bot:ReloadConfig(message.guild, moduleName))
+	end,
+	Slash = {
+		DefaultMemberPermissions = enums.permission.administrator,
+		Func = function (interaction, moduleName)
+			local content = Bot:ReloadConfig(interaction.guild, moduleName);
+			interaction:respond({
+				type = enums.interactionResponseType.channelMessageWithSource,
+				data = {
+					content = content,
+				}
+			})
 		end
+	}
+}
 
-		local success, err = moduleTable:LoadGuildConfig(message.guild)
-		if (success) then
-			message:reply("Module **" .. moduleName .. "** configuration reloaded")
-		else
-			message:reply("Failed to reload **" .. moduleName .. "** configuration: " .. err)
-		end
-	end
-})
+Bot:RegisterCommand(reloadConfigCommand)
+
+function Bot:RegisterAllGlobalSlashCommands()
+	Bot:RegisterGlobalSlashCommand(modulesListCommand)
+	Bot:RegisterGlobalSlashCommand(configRawCommand)
+	Bot:RegisterGlobalSlashCommand(reloadConfigCommand)
+end
 
 Bot.Client:onSync("ready", function ()
 	if (isReady) then
@@ -1653,8 +1686,7 @@ Bot.Client:onSync("ready", function ()
 		end
 	end
 
-	Bot:RegisterGlobalSlashCommand(modulesListCommand)
-	Bot:RegisterGlobalSlashCommand(configRawCommand)
+	Bot:RegisterAllGlobalSlashCommands()
 
 	isReady = true
 end)
