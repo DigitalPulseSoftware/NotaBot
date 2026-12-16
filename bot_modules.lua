@@ -424,7 +424,7 @@ function ModuleMetatable:RegisterCommand(values)
 	table.insert(self._Commands, values.Name)
 
 	if (values.Slash or values.ContextMenu or values.Subcommands) then
-		print("Application commands found")
+		print("Application commands found:", values.Name)
 		self._ApplicationCommands = self._ApplicationCommands or {}
 		table.insert(self._ApplicationCommands, values.Name)
 	end
@@ -861,59 +861,67 @@ function Bot:UnloadModule(moduleName)
 	return false
 end
 
-Bot.Client:onSync("ready", function ()
-	if (isReady) then
-		for moduleName,moduleTable in pairs(Bot.Modules) do
-			Bot:CallOnReady(moduleTable)
+function Bot:ModulesList(guild) 
+	local moduleList = {}
+	for moduleName, moduleTable in pairs(Bot.Modules) do
+		table.insert(moduleList, moduleTable)
+	end
+	table.sort(moduleList, function (a, b) return a.Name < b.Name end)
+
+	local moduleListStr = {}
+	for _, moduleTable in pairs(moduleList) do
+		local enabledEmoji
+		if (moduleTable.Global) then
+			enabledEmoji = ":globe_with_meridians:"
+		elseif (moduleTable:IsEnabledForGuild(guild)) then
+			enabledEmoji = ":white_check_mark:"
+		else
+			enabledEmoji = ":x:"
 		end
-	else
-		for moduleName,moduleTable in pairs(Bot.Modules) do
-			Bot:CallOnReady(moduleTable)
-			Bot:MakeModuleReady(moduleTable)
-		end
+
+		table.insert(moduleListStr, string.format("%s **%s**", enabledEmoji, moduleTable.Name))
 	end
 
-	isReady = true
-end)
+	return {
+		title = "Module list",
+		fields = {
+			{ name = "Loaded modules", value = table.concat(moduleListStr, '\n') }
+		},
+		timestamp = discordia.Date():toISO('T', 'Z')
+	}
+end
 
-Bot:RegisterCommand({
+local modulesListCommand = {
 	Name = "modulelist",
 	Args = {},
 	PrivilegeCheck = function (member) return member:hasPermission(enums.permission.administrator) end,
 
-	Help = "Configures a module",
+	Help = "List modules",
 	Func = function (message)
-		local moduleList = {}
-		for moduleName, moduleTable in pairs(Bot.Modules) do
-			table.insert(moduleList, moduleTable)
-		end
-		table.sort(moduleList, function (a, b) return a.Name < b.Name end)
-
-		local moduleListStr = {}
-		for _, moduleTable in pairs(moduleList) do
-			local enabledEmoji
-			if (moduleTable.Global) then
-				enabledEmoji = ":globe_with_meridians:"
-			elseif (moduleTable:IsEnabledForGuild(message.guild)) then
-				enabledEmoji = ":white_check_mark:"
-			else
-				enabledEmoji = ":x:"
-			end
-
-			table.insert(moduleListStr, string.format("%s **%s**", enabledEmoji, moduleTable.Name))
-		end
+		local embed = Bot:ModulesList(message.guild);
 
 		message:reply({
-			embed = {
-				title = "Module list",
-				fields = {
-					{ name = "Loaded modules", value = table.concat(moduleListStr, '\n') }
-				},
-				timestamp = discordia.Date():toISO('T', 'Z')
-			}
+			embed = embed
 		})
-	end
-})
+	end,
+	Slash = {
+		Description = "List modules",
+		DefaultMemberPermissions = enums.permission.administrator,
+		Func = function (interaction)
+			local embed = Bot:ModulesList(interaction.guild);
+			interaction:respond({
+				type = enums.interactionResponseType.channelMessageWithSource,
+				data = {
+					embeds = {
+						embed
+					},
+				}
+			})
+		end
+	}
+};
+
+Bot:RegisterCommand(modulesListCommand);
 
 local StringifyConfigValue = function (guild, configTable, value)
 	if (value ~= nil) then
@@ -1546,3 +1554,20 @@ Bot:RegisterCommand({
 		end
 	end
 })
+
+Bot.Client:onSync("ready", function ()
+	if (isReady) then
+		for moduleName,moduleTable in pairs(Bot.Modules) do
+			Bot:CallOnReady(moduleTable)
+		end
+	else
+		for moduleName,moduleTable in pairs(Bot.Modules) do
+			Bot:CallOnReady(moduleTable)
+			Bot:MakeModuleReady(moduleTable)
+		end
+	end
+
+	Bot:RegisterGlobalSlashCommand(modulesListCommand);
+
+	isReady = true
+end)

@@ -291,7 +291,7 @@ end
 
 function API:createGlobalApplicationCommand(application_id, payload, query)
 	local endpoint = f(endpoints.APPLICATION_COMMANDS, application_id)
-	return self:request("POST", endpoint, payload, query, payload)
+	return self:request("POST", endpoint, payload, query)
 end
 
 function API:getGlobalApplicationCommand(application_id, command_id, query)
