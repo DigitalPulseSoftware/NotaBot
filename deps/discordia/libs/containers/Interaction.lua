@@ -28,8 +28,8 @@ end
 
 
 
-function Interaction:respond(payload)
-	return self.client._api:createInteractionResponse(self.id, self.token, payload)
+function Interaction:respond(payload, files)
+	return self.client._api:createInteractionResponse(self.id, self.token, payload, nil, files)
 end
 
 function Interaction:getResponse()
