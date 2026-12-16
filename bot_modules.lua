@@ -984,11 +984,253 @@ local GenerateField = function (guild, configTable, value, allowSensitive)
 	}
 end
 
-Bot:RegisterCommand({
+function Bot:ConfigCommand(context, replyWithText, replyWithEmbed, moduleName, action, key, value)
+	moduleName = moduleName:lower()
+
+	local moduleTable = Bot.Modules[moduleName]
+	if (not moduleTable) then
+		replyWithText("Invalid module \"" .. moduleName .. "\"")
+		return
+	end
+
+	action = action and action:lower() or "list"
+
+	local globalConfig = moduleTable.GlobalConfig
+	local guild = context.guild
+	local guildConfig = moduleTable:GetConfig(guild)
+
+	local GetConfigByKey = function (key)
+		for k,configData in pairs(moduleTable._GuildConfig) do
+			if (configData.Name == key) then
+				return configData
+			end
+		end
+
+		if (context.member.id == Config.OwnerUserId) then
+			for k,configData in pairs(moduleTable._GlobalConfig) do
+				if (configData.Name == key) then
+					return configData
+				end
+			end
+		end
+	end
+
+	if (action == "list") then
+		local fields = {}
+		local globalFields = {}
+		for k,configTable in pairs(moduleTable._GuildConfig) do
+			table.insert(fields, GenerateField(guild, configTable, rawget(guildConfig, configTable.Name)))
+		end
+
+		if (context.member.id == Config.OwnerUserId) then
+			for k,configTable in pairs(moduleTable._GlobalConfig) do
+				table.insert(
+					fields, GenerateField(guild, configTable, rawget(moduleTable.GlobalConfig, configTable.Name))
+				)
+			end
+		end
+
+		local enabledText
+		if (moduleTable.Global) then
+			enabledText = ":globe_with_meridians: This module is global and cannot be enabled nor disabled on a guild basis"
+		elseif (moduleTable:IsEnabledForGuild(guild)) then
+			enabledText = ":white_check_mark: Module **enabled** (use `!disable " .. moduleTable.Name
+				.. "` to disable it)"
+		else
+			enabledText = ":x: Module **disabled** (use `!enable " .. moduleTable.Name .. "` to enable it)"
+		end
+
+		replyWithEmbed({
+			title = "Configuration for " .. moduleTable.Name .. " module",
+			description = string.format("%s\n\nConfiguration list:", enabledText, moduleTable.Name),
+			fields = fields,
+			footer = {
+				text = string.format(
+					"Use `!config %s add/remove/reset/set/show ConfigName <value>` to change configuration settings.",
+					moduleTable.Name
+				)
+			}
+		})
+	elseif (action == "show") then
+		local configTable = GetConfigByKey(key)
+		if (not configTable) then
+			replyWithText(string.format("Module %s has no config key \"%s\"", moduleTable.Name, key))
+			return
+		end
+
+		local config = configTable.Global and globalConfig or guildConfig
+
+		replyWithEmbed({
+			title = "Configuration of " .. moduleTable.Name .. " module",
+			fields = {
+				GenerateField(guild, configTable, rawget(config, configTable.Name), true)
+			},
+			timestamp = discordia.Date():toISO('T', 'Z')
+		})
+	elseif (action == "add" or action == "remove" or action == "reset" or action == "set") then
+		if (not key) then
+			replyWithText("Missing config key name")
+			return
+		end
+
+		local configTable = GetConfigByKey(key)
+		if (not configTable) then
+			replyWithText(string.format("Module %s has no config key \"%s\"", moduleTable.Name, key))
+			return
+		end
+
+		if (not configTable.Array and (action == "add" or action == "remove")) then
+			replyWithText("Configuration **" .. configTable.Name
+					.. "** is not an array, use the *set* action to change its value")
+			return
+		end
+
+		local newValue
+		if (action ~= "reset") then
+			if (not value or #value == 0) then
+				if (configTable.Optional and action == "set") then
+					value = nil
+				else
+					replyWithText("Missing config value")
+					return
+				end
+			end
+
+			if (value) then
+				local valueParser = Bot.ConfigTypeParser[configTable.Type]
+
+				newValue = valueParser(value, guild)
+				if (newValue == nil) then
+					replyWithText(
+						"Failed to parse new value (type: " .. Bot.ConfigTypeString[configTable.Type] .. ")"
+					)
+					return
+				end
+			end
+		else
+			local default = configTable.Default
+			if (type(default) == "table") then
+				newValue = table.deepcopy(default)
+			else
+				newValue = default
+			end
+		end
+
+		local wasModified = false
+
+		local config
+		local configGuild
+		if (configTable.Global) then
+			config = globalConfig
+		else
+			config = guildConfig
+			configGuild = guild
+		end
+
+		if (action == "add") then
+			assert(configTable.Array)
+			-- Insert value (if not present)
+			local found = false
+			local values = rawget(config, configTable.Name)
+			if (not values) then
+				assert(configTable.Optional)
+
+				values = {}
+				rawset(config, configTable.Name, values)
+			end
+
+			if (configTable.ArrayMaxSize and #values >= configTable.ArrayMaxSize) then
+				replyWithText(
+					"Too many values (this setting can only have up to " .. configTable.ArrayMaxSize .. " values)"
+				)
+				return
+			end
+
+			for _, value in pairs(values) do
+				if (value == newValue) then
+					found = true
+					break
+				end
+			end
+
+			if (not found) then
+				table.insert(values, newValue)
+				wasModified = true
+			end
+		elseif (action == "remove") then
+			assert(configTable.Array)
+			-- Remove value (if present)
+			local values = rawget(config, configTable.Name)
+			if (values) then
+				for i = 1, #values do
+					if (values[i] == newValue) then
+						table.remove(values, i)
+						wasModified = true
+						break
+					end
+				end
+			else
+				assert(configTable.Optional)
+			end
+		elseif (action == "reset" or action == "set") then
+			-- Replace value
+			if (configTable.Array and action ~= "reset") then
+				rawset(config, configTable.Name, {newValue})
+			else
+				rawset(config, configTable.Name, newValue)
+			end
+
+			wasModified = true
+		end
+
+		if (wasModified) then
+			moduleTable:HandleConfigUpdate(configGuild, config, configTable.Name)
+
+			if (configTable.Global) then
+				moduleTable:SaveGlobalConfig()
+			else
+				moduleTable:SaveGuildConfig(guild)
+			end
+		end
+
+		replyWithEmbed({
+			title = "Configuration update for " .. moduleTable.Name .. " module",
+			fields = {
+				GenerateField(guild, configTable, config[configTable.Name], false, wasModified)
+			},
+			timestamp = discordia.Date():toISO('T', 'Z')
+		})
+	else
+		replyWithText(
+			"Invalid action \"" .. action .. "\" (valid actions are *add*, *remove*, *reset*, *set* or *show*)"
+		)
+	end
+end
+
+local configCommand = {
 	Name = "config",
 	Args = {
-		{Name = "module", Type = Bot.ConfigType.String},
-		{Name = "action", Type = Bot.ConfigType.String, Optional = true},
+		{
+			Name = "module",
+			Type = Bot.ConfigType.String,
+			Autocomplete = function (guild, _member, current)
+				return Bot:ModulesNamesAutoComplete(guild, _member, current)
+			end
+		},
+		{
+			Name = "action",
+			Type = Bot.ConfigType.String,
+			Optional = true,
+			Autocomplete = function (guild, _member, current)
+				return {
+					{ name = "add", value = "add" },
+					{ name = "remove", value = "remove" },
+					{ name = "reset", value = "reset" },
+					{ name = "set", value = "set" },
+					{ name = "show", value = "show" }
+				}
+			end
+		},
 		{Name = "key", Type = Bot.ConfigType.String, Optional = true},
 		{Name = "value", Type = Bot.ConfigType.String, Optional = true}
 	},
@@ -996,234 +1238,56 @@ Bot:RegisterCommand({
 
 	Help = "Configures a module",
 	Func = function (message, moduleName, action, key, value)
-		moduleName = moduleName:lower()
-
-		local moduleTable = Bot.Modules[moduleName]
-		if (not moduleTable) then
-			message:reply("Invalid module \"" .. moduleName .. "\"")
-			return
-		end
-
-		action = action and action:lower() or "list"
-
-		local globalConfig = moduleTable.GlobalConfig
-		local guild = message.guild
-		local guildConfig = moduleTable:GetConfig(guild)
-
-		local GetConfigByKey = function (key)
-			for k,configData in pairs(moduleTable._GuildConfig) do
-				if (configData.Name == key) then
-					return configData
-				end
-			end
-
-			if (message.member.id == Config.OwnerUserId) then
-				for k,configData in pairs(moduleTable._GlobalConfig) do
-					if (configData.Name == key) then
-						return configData
-					end
-				end
-			end
-		end
-
-		if (action == "list") then
-			local fields = {}
-			local globalFields = {}
-			for k,configTable in pairs(moduleTable._GuildConfig) do
-				table.insert(fields, GenerateField(guild, configTable, rawget(guildConfig, configTable.Name)))
-			end
-
-			if (message.member.id == Config.OwnerUserId) then
-				for k,configTable in pairs(moduleTable._GlobalConfig) do
-					table.insert(
-						fields, GenerateField(guild, configTable, rawget(moduleTable.GlobalConfig, configTable.Name))
-					)
-				end
-			end
-
-			local enabledText
-			if (moduleTable.Global) then
-				enabledText = ":globe_with_meridians: This module is global and cannot be enabled nor disabled on a guild basis"
-			elseif (moduleTable:IsEnabledForGuild(guild)) then
-				enabledText = ":white_check_mark: Module **enabled** (use `!disable " .. moduleTable.Name
-					.. "` to disable it)"
-			else
-				enabledText = ":x: Module **disabled** (use `!enable " .. moduleTable.Name .. "` to enable it)"
-			end
-
-			message:reply({
-				embed = {
-					title = "Configuration for " .. moduleTable.Name .. " module",
-					description = string.format("%s\n\nConfiguration list:", enabledText, moduleTable.Name),
-					fields = fields,
-					footer = {
-						text = string.format(
-							"Use `!config %s add/remove/reset/set/show ConfigName <value>` to change configuration settings.",
-							moduleTable.Name
-						)
-					}
-				}
-			})
-		elseif (action == "show") then
-			local configTable = GetConfigByKey(key)
-			if (not configTable) then
-				message:reply(string.format("Module %s has no config key \"%s\"", moduleTable.Name, key))
-				return
-			end
-
-			local config = configTable.Global and globalConfig or guildConfig
-
-			message:reply({
-				embed = {
-					title = "Configuration of " .. moduleTable.Name .. " module",
-					fields = {
-						GenerateField(guild, configTable, rawget(config, configTable.Name), true)
-					},
-					timestamp = discordia.Date():toISO('T', 'Z')
-				}
-			})
-		elseif (action == "add" or action == "remove" or action == "reset" or action == "set") then
-			if (not key) then
-				message:reply("Missing config key name")
-				return
-			end
-
-			local configTable = GetConfigByKey(key)
-			if (not configTable) then
-				message:reply(string.format("Module %s has no config key \"%s\"", moduleTable.Name, key))
-				return
-			end
-
-			if (not configTable.Array and (action == "add" or action == "remove")) then
-				message:reply("Configuration **" .. configTable.Name
-						.. "** is not an array, use the *set* action to change its value")
-				return
-			end
-
-			local newValue
-			if (action ~= "reset") then
-				if (not value or #value == 0) then
-					if (configTable.Optional and action == "set") then
-						value = nil
-					else
-						message:reply("Missing config value")
-						return
-					end
-				end
-
-				if (value) then
-					local valueParser = Bot.ConfigTypeParser[configTable.Type]
-
-					newValue = valueParser(value, guild)
-					if (newValue == nil) then
-						message:reply(
-							"Failed to parse new value (type: " .. Bot.ConfigTypeString[configTable.Type] .. ")"
-						)
-						return
-					end
-				end
-			else
-				local default = configTable.Default
-				if (type(default) == "table") then
-					newValue = table.deepcopy(default)
-				else
-					newValue = default
-				end
-			end
-
-			local wasModified = false
-
-			local config
-			local configGuild
-			if (configTable.Global) then
-				config = globalConfig
-			else
-				config = guildConfig
-				configGuild = guild
-			end
-
-			if (action == "add") then
-				assert(configTable.Array)
-				-- Insert value (if not present)
-				local found = false
-				local values = rawget(config, configTable.Name)
-				if (not values) then
-					assert(configTable.Optional)
-
-					values = {}
-					rawset(config, configTable.Name, values)
-				end
-
-				if (configTable.ArrayMaxSize and #values >= configTable.ArrayMaxSize) then
-					message:reply(
-						"Too many values (this setting can only have up to " .. configTable.ArrayMaxSize .. " values)"
-					)
-					return
-				end
-
-				for _, value in pairs(values) do
-					if (value == newValue) then
-						found = true
-						break
-					end
-				end
-
-				if (not found) then
-					table.insert(values, newValue)
-					wasModified = true
-				end
-			elseif (action == "remove") then
-				assert(configTable.Array)
-				-- Remove value (if present)
-				local values = rawget(config, configTable.Name)
-				if (values) then
-					for i = 1, #values do
-						if (values[i] == newValue) then
-							table.remove(values, i)
-							wasModified = true
-							break
-						end
-					end
-				else
-					assert(configTable.Optional)
-				end
-			elseif (action == "reset" or action == "set") then
-				-- Replace value
-				if (configTable.Array and action ~= "reset") then
-					rawset(config, configTable.Name, {newValue})
-				else
-					rawset(config, configTable.Name, newValue)
-				end
-
-				wasModified = true
-			end
-
-			if (wasModified) then
-				moduleTable:HandleConfigUpdate(configGuild, config, configTable.Name)
-
-				if (configTable.Global) then
-					moduleTable:SaveGlobalConfig()
-				else
-					moduleTable:SaveGuildConfig(guild)
-				end
-			end
-
-			message:reply({
-				embed = {
-					title = "Configuration update for " .. moduleTable.Name .. " module",
-					fields = {
-						GenerateField(guild, configTable, config[configTable.Name], false, wasModified)
-					},
-					timestamp = discordia.Date():toISO('T', 'Z')
-				}
-			})
-		else
-			message:reply(
-				"Invalid action \"" .. action .. "\" (valid actions are *add*, *remove*, *reset*, *set* or *show*)"
+		Bot:ConfigCommand(
+			message,
+			function(text)
+				message:reply(text)
+			end,
+			function(embed)
+				message:reply({
+					embed = embed
+				})
+			end,
+			moduleName,
+			action,
+			key,
+			value
+		)
+	end,
+	Slash = {
+		Description = "Configures a module using Json",
+		DefaultMemberPermissions = enums.permission.administrator,
+		Func = function (interaction, moduleName, action, key, value)
+			Bot:ConfigCommand(
+				interaction,
+				function(text)
+					interaction:respond({
+						type = enums.interactionResponseType.channelMessageWithSource,
+						data = {
+							content = text
+						}
+					})
+				end,
+				function(embed)
+					interaction:respond({
+						type = enums.interactionResponseType.channelMessageWithSource,
+						data = {
+							embeds = {
+								embed
+							},
+						}
+					})
+				end,
+				moduleName,
+				action,
+				key,
+				value
 			)
 		end
-	end
-})
+	}
+}
+
+Bot:RegisterCommand(configCommand)
 
 --------------------------
 -- configraw command
@@ -1818,6 +1882,7 @@ Bot:RegisterCommand(reloadConfigCommand)
 --------------------------
 function Bot:RegisterAllGlobalSlashCommands()
 	Bot:RegisterGlobalSlashCommand(modulesListCommand)
+	Bot:RegisterGlobalSlashCommand(configCommand)
 	Bot:RegisterGlobalSlashCommand(configRawCommand)
 	Bot:RegisterGlobalSlashCommand(loadCommand)
 	Bot:RegisterGlobalSlashCommand(enableCommand)
