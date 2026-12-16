@@ -875,6 +875,9 @@ function Bot:ModulesNamesAutoComplete(guild, _member, current)
 	return choices
 end
 
+--------------------------
+-- modulelist command
+--------------------------
 function Bot:ModulesList(guild) 
 	local moduleList = {}
 	for moduleName, moduleTable in pairs(Bot.Modules) do
@@ -937,6 +940,9 @@ local modulesListCommand = {
 
 Bot:RegisterCommand(modulesListCommand);
 
+--------------------------
+-- config command
+--------------------------
 local StringifyConfigValue = function (guild, configTable, value)
 	if (value ~= nil) then
 		local valueToString = Bot.ConfigTypeToString[configTable.Type]
@@ -1219,7 +1225,9 @@ Bot:RegisterCommand({
 	end
 })
 
-
+--------------------------
+-- configraw command
+--------------------------
 function Bot:ConfigRaw(context, replyWithText, replyWithEmbed, replyWithFile, moduleName, action, content, global)
 	moduleName = moduleName:lower()
 
@@ -1511,6 +1519,9 @@ local configRawCommand = {
 }
 Bot:RegisterCommand(configRawCommand)
 
+--------------------------
+-- modulefile command
+--------------------------
 Bot:RegisterCommand({
 	Name = "load",
 	Args = {
@@ -1534,6 +1545,9 @@ Bot:RegisterCommand({
 	end
 })
 
+--------------------------
+-- disable command
+--------------------------
 Bot:RegisterCommand({
 	Name = "disable",
 	Args = {
@@ -1552,6 +1566,9 @@ Bot:RegisterCommand({
 	end
 })
 
+--------------------------
+-- enable command
+--------------------------
 Bot:RegisterCommand({
 	Name = "enable",
 	Args = {
@@ -1570,6 +1587,9 @@ Bot:RegisterCommand({
 	end
 })
 
+--------------------------
+-- reload command
+--------------------------
 Bot:RegisterCommand({
 	Name = "reload",
 	Args = {
@@ -1604,6 +1624,9 @@ Bot:RegisterCommand({
 	end
 })
 
+--------------------------
+-- unload command
+--------------------------
 Bot:RegisterCommand({
 	Name = "unload",
 	Args = {
@@ -1621,6 +1644,9 @@ Bot:RegisterCommand({
 	end
 })
 
+--------------------------
+-- reloadconfig command
+--------------------------
 function Bot:ReloadConfig(guild, moduleName)
 	local moduleTable = Bot.Modules[moduleName]
 	if (not moduleTable) then
@@ -1668,6 +1694,9 @@ local reloadConfigCommand = {
 
 Bot:RegisterCommand(reloadConfigCommand)
 
+--------------------------
+-- Ready Event
+--------------------------
 function Bot:RegisterAllGlobalSlashCommands()
 	Bot:RegisterGlobalSlashCommand(modulesListCommand)
 	Bot:RegisterGlobalSlashCommand(configRawCommand)
