@@ -1627,22 +1627,46 @@ Bot:RegisterCommand({
 --------------------------
 -- unload command
 --------------------------
-Bot:RegisterCommand({
+function Bot:UnloadCommand(moduleName)
+	if (Bot:UnloadModule(moduleName)) then
+		return "Module **" .. moduleName .. "** unloaded."
+	else
+		return "Module **" .. moduleName .. "** not found."
+	end
+end
+
+local unloadCommand = {
 	Name = "unload",
 	Args = {
-		{Name = "module", Type = Bot.ConfigType.String}
+		{
+			Name = "module",
+			Type = Bot.ConfigType.String,
+			Autocomplete = function (guild, _member, current)
+				return Bot:ModulesNamesAutoComplete(guild, _member, current)
+			end
+		},
 	},
 	PrivilegeCheck = function (member) return member.id == Config.OwnerUserId end,
 
 	Help = "Unloads a module",
-	Func = function (message, moduleName)
-		if (Bot:UnloadModule(moduleName)) then
-			message:reply("Module **" .. moduleName .. "** unloaded.")
-		else
-			message:reply("Module **" .. moduleName .. "** not found.")
+	Func = function (message, module)
+		message:reply(Bot:UnloadCommand(module))
+	end,
+	Slash = {
+		DefaultMemberPermissions = enums.permission.administrator,
+		Func = function (interaction, module)
+			local content = Bot:UnloadCommand(module)
+			interaction:respond({
+				type = enums.interactionResponseType.channelMessageWithSource,
+				data = {
+					content = content,
+				}
+			})
 		end
-	end
-})
+	}
+}
+
+Bot:RegisterCommand(unloadCommand)
 
 --------------------------
 -- reloadconfig command
@@ -1700,6 +1724,7 @@ Bot:RegisterCommand(reloadConfigCommand)
 function Bot:RegisterAllGlobalSlashCommands()
 	Bot:RegisterGlobalSlashCommand(modulesListCommand)
 	Bot:RegisterGlobalSlashCommand(configRawCommand)
+	Bot:RegisterGlobalSlashCommand(unloadCommand)
 	Bot:RegisterGlobalSlashCommand(reloadConfigCommand)
 end
 
