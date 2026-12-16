@@ -1548,81 +1548,153 @@ Bot:RegisterCommand({
 --------------------------
 -- disable command
 --------------------------
-Bot:RegisterCommand({
+function Bot:DisableCommand(guild, moduleName)
+	local success, err = Bot:DisableModule(moduleName, guild)
+	if (success) then
+		return "Module **" .. moduleName .. "** disabled"
+	else
+		return "Failed to disable **" .. moduleName .. "** module: " .. err
+	end
+end
+
+local disableCommand = {
 	Name = "disable",
 	Args = {
-		{Name = "module", Type = Bot.ConfigType.String}
+		{
+			Name = "module",
+			Type = Bot.ConfigType.String,
+			Autocomplete = function (guild, _member, current)
+				return Bot:ModulesNamesAutoComplete(guild, _member, current)
+			end
+		},
 	},
 	PrivilegeCheck = function (member) return member:hasPermission(enums.permission.administrator) end,
 
 	Help = "Disables a module",
-	Func = function (message, moduleName)
-		local success, err = Bot:DisableModule(moduleName, message.guild)
-		if (success) then
-			message:reply("Module **" .. moduleName .. "** disabled")
-		else
-			message:reply("Failed to disable **" .. moduleName .. "** module: " .. err)
+	Func = function (message, module)
+		message:reply(Bot:DisableCommand(message.guild, module))
+	end,
+	Slash = {
+		DefaultMemberPermissions = enums.permission.administrator,
+		Func = function (interaction, module)
+			local content = Bot:DisableCommand(interaction.guild, module)
+			interaction:respond({
+				type = enums.interactionResponseType.channelMessageWithSource,
+				data = {
+					content = content,
+				}
+			})
 		end
-	end
-})
+	}
+}
+
+Bot:RegisterCommand(disableCommand)
 
 --------------------------
 -- enable command
 --------------------------
-Bot:RegisterCommand({
+function Bot:EnableCommand(guild, moduleName)
+	local success, err = Bot:EnableModule(moduleName, guild)
+	if (success) then
+		return "Module **" .. moduleName .. "** enabled"
+	else
+		return "Failed to enable **" .. moduleName .. "** module: " .. tostring(err)
+	end
+end
+
+local enableCommand = {
 	Name = "enable",
 	Args = {
-		{Name = "module", Type = Bot.ConfigType.String}
+		{
+			Name = "module",
+			Type = Bot.ConfigType.String,
+			Autocomplete = function (guild, _member, current)
+				return Bot:ModulesNamesAutoComplete(guild, _member, current)
+			end
+		},
 	},
 	PrivilegeCheck = function (member) return member:hasPermission(enums.permission.administrator) end,
 
 	Help = "Enables a module",
-	Func = function (message, moduleName)
-		local success, err = Bot:EnableModule(moduleName, message.guild)
-		if (success) then
-			message:reply("Module **" .. moduleName .. "** enabled")
-		else
-			message:reply("Failed to enable **" .. moduleName .. "** module: " .. tostring(err))
+	Func = function (message, module)
+		message:reply(Bot:EnableCommand(message.guild, module))
+	end,
+	Slash = {
+		DefaultMemberPermissions = enums.permission.administrator,
+		Func = function (interaction, module)
+			local content = Bot:EnableCommand(interaction.guild, module)
+			interaction:respond({
+				type = enums.interactionResponseType.channelMessageWithSource,
+				data = {
+					content = content,
+				}
+			})
 		end
-	end
-})
+	}
+}
+
+Bot:RegisterCommand(enableCommand)
 
 --------------------------
 -- reload command
 --------------------------
-Bot:RegisterCommand({
+function Bot:ReloadCommand(guild, moduleName)
+	local moduleTable = Bot.Modules[moduleName]
+	if (not moduleTable) then
+		return "Module **" .. moduleName .. "** doesn't exist"
+	end
+
+	if (not moduleTable:IsEnabledForGuild(guild)) then
+		return "Module **" .. moduleName .. "** is not enabled"
+	end
+
+	local success, err = moduleTable:DisableForGuild(guild, true)
+	if (success) then
+		local success, err = moduleTable:EnableForGuild(guild, false, true)
+		if (success) then
+			return "Module **" .. moduleName .. "** reloaded"
+		else
+			return "Failed to re-enable **" .. moduleName .. "** module: " .. err
+		end
+	else
+		return "Failed to disable **" .. moduleName .. "** module: " .. err
+	end
+end
+
+local reloadCommand = {
 	Name = "reload",
 	Args = {
-		{Name = "module", Type = Bot.ConfigType.String}
+		{
+			Name = "module",
+			Type = Bot.ConfigType.String,
+			Autocomplete = function (guild, _member, current)
+				return Bot:ModulesNamesAutoComplete(guild, _member, current)
+			end
+		},
 	},
 	PrivilegeCheck = function (member) return member:hasPermission(enums.permission.administrator) end,
 
 	Help = "Reloads a module (as disable/enable would do)",
-	Func = function (message, moduleName)
-		local moduleTable = Bot.Modules[moduleName]
-		if (not moduleTable) then
-			message:reply("Module **" .. moduleName .. "** doesn't exist")
-			return
+	Func = function (message, module)
+		message:reply(Bot:ReloadCommand(message.guild, module))
+	end,
+	Slash = {
+		DefaultMemberPermissions = enums.permission.administrator,
+		Func = function (interaction, module)
+			interaction:respond({
+				type = enums.interactionResponseType.channelMessageWithSource,
+				data = {
+					content = "Reloading...",
+				}
+			})
+			local content = Bot:ReloadCommand(interaction.guild, module)
+			-- It can time out, so we send two different messages
+			interaction.channel:send(content)
 		end
+	}
+}
 
-		if (not moduleTable:IsEnabledForGuild(message.guild)) then
-			message:reply("Module **" .. moduleName .. "** is not enabled")
-			return
-		end
-
-		local success, err = moduleTable:DisableForGuild(message.guild, true)
-		if (success) then
-			local success, err = moduleTable:EnableForGuild(message.guild, false, true)
-			if (success) then
-				message:reply("Module **" .. moduleName .. "** reloaded")
-			else
-				message:reply("Failed to re-enable **" .. moduleName .. "** module: " .. err)
-			end
-		else
-			message:reply("Failed to disable **" .. moduleName .. "** module: " .. err)
-		end
-	end
-})
+Bot:RegisterCommand(reloadCommand)
 
 --------------------------
 -- unload command
@@ -1724,6 +1796,9 @@ Bot:RegisterCommand(reloadConfigCommand)
 function Bot:RegisterAllGlobalSlashCommands()
 	Bot:RegisterGlobalSlashCommand(modulesListCommand)
 	Bot:RegisterGlobalSlashCommand(configRawCommand)
+	Bot:RegisterGlobalSlashCommand(enableCommand)
+	Bot:RegisterGlobalSlashCommand(disableCommand)
+	Bot:RegisterGlobalSlashCommand(reloadCommand)
 	Bot:RegisterGlobalSlashCommand(unloadCommand)
 	Bot:RegisterGlobalSlashCommand(reloadConfigCommand)
 end
