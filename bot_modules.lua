@@ -878,7 +878,7 @@ end
 --------------------------
 -- modulelist command
 --------------------------
-function Bot:ModulesList(guild) 
+function Bot:ModulesListCommand(guild) 
 	local moduleList = {}
 	for moduleName, moduleTable in pairs(Bot.Modules) do
 		table.insert(moduleList, moduleTable)
@@ -915,7 +915,7 @@ local modulesListCommand = {
 
 	Help = "List modules",
 	Func = function (message)
-		local embed = Bot:ModulesList(message.guild);
+		local embed = Bot:ModulesListCommand(message.guild);
 
 		message:reply({
 			embed = embed
@@ -925,7 +925,7 @@ local modulesListCommand = {
 		Description = "List modules",
 		DefaultMemberPermissions = enums.permission.administrator,
 		Func = function (interaction)
-			local embed = Bot:ModulesList(interaction.guild);
+			local embed = Bot:ModulesListCommand(interaction.guild);
 			interaction:respond({
 				type = enums.interactionResponseType.channelMessageWithSource,
 				data = {
@@ -1228,7 +1228,7 @@ Bot:RegisterCommand({
 --------------------------
 -- configraw command
 --------------------------
-function Bot:ConfigRaw(context, replyWithText, replyWithEmbed, replyWithFile, moduleName, action, content, global)
+function Bot:ConfigRawCommand(context, replyWithText, replyWithEmbed, replyWithFile, moduleName, action, content, global)
 	moduleName = moduleName:lower()
 
 	local moduleTable = Bot.Modules[moduleName]
@@ -1453,7 +1453,7 @@ local configRawCommand = {
 
 	Help = "Configures a module using Json",
 	Func = function(message, moduleName, action, content, global)
-		Bot:ConfigRaw(
+		Bot:ConfigRawCommand(
 			message,
 			function(text)
 				message:reply(text)
@@ -1479,7 +1479,7 @@ local configRawCommand = {
 		Description = "Configures a module using Json",
 		DefaultMemberPermissions = enums.permission.administrator,
 		Func = function (interaction, moduleName, action, content, global)
-			Bot:ConfigRaw(
+			Bot:ConfigRawCommand(
 				interaction,
 				function(text)
 					interaction:respond({
