@@ -167,6 +167,26 @@ function Bot:RefreshApplicationCommandIdsForGuild(guild, commandNames)
 	return byName
 end
 
+function Bot:RegisterGlobalSlashCommand(commandTable)
+	local options = buildOptionsFromArgs(commandTable.Args)
+	local description = commandTable.Slash.Description or commandTable.Help
+	local name = commandTable.Name
+	local payload = {
+		name = name,
+		description = description,
+		type = 1,
+		options = #options > 0 and options or nil,
+		default_member_permissions = EncodeDefaultMemberPermissions(commandTable.Slash.DefaultMemberPermissions)
+	}
+	local cmd, err = client._api:createGlobalApplicationCommand(applicationId, payload)
+	if (cmd) then
+		self.ApplicationCommandIds["global:slash:" .. name] = cmd.id
+		self.Client:info("Registered global slash command %s (id %s)", name, cmd.id)
+	else
+		self.Client:error("Failed to register global slash command %s: %s", name, err)
+	end
+end
+
 function Bot:SyncApplicationCommandsForGuild(guild, commandNames)
 	self.Client:info("Syncing application commands for guild %s: %s", guild.id, table.concat(commandNames, ", "))
 
