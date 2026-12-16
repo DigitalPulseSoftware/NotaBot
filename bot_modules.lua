@@ -1406,8 +1406,34 @@ end
 local configRawCommand = {
 	Name = "configraw",
 	Args = {
-		{Name = "module", Type = Bot.ConfigType.String},
-		{Name = "action", Type = Bot.ConfigType.String, Optional = true},
+		{
+			Name = "module",
+			Type = Bot.ConfigType.String,
+			Autocomplete = function (guild, _member, current)
+				current = current:lower()
+				local choices = {}
+				for moduleName, _ in pairs(Bot.Modules) do
+					if (#current == 0 or moduleName:lower():find(current, 1, true)) then
+						table.insert(choices, { name = moduleName, value = moduleName })
+					end
+				end
+
+				table.sort(choices, function (a, b) return a.name < b.name end)
+
+				return choices
+			end
+		},
+		{
+			Name = "action",
+			Type = Bot.ConfigType.String,
+			Optional = true,
+			Autocomplete = function (guild, _member, current)
+				return {
+					{ name = "get", value = "get" },
+					{ name = "update", value = "update" }
+				}
+			end
+		},
 		{Name = "content", Type = Bot.ConfigType.String, Optional = true},
 		{Name = "global", Type = Bot.ConfigType.Boolean, Optional = true}
 	},
